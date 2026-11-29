@@ -43,5 +43,12 @@ carry no vertex program. The gate remains `scripts/verify-real-frame.ps1`
 
 ## Verification
 
-_Filled in from the run after the fiber fix; see the commit message and
-`work/fiber.err` (ignored) for the measured counts._
+Measured after the fix (90 s run, `work/fiber.err`, ignored): the boot project
+loads, `unresolved indirect call` is **0**, there is no crash, and there are
+still **0 flips, 0 draws and no captured frame**. The post-fix owner-check
+histogram was not captured (the sampling window, 15-30 s, ended before the boot
+project reached its sequence), so the end-to-end effect of the fiber identity
+change is **not yet proven**; the display/flip gate stays open. The next step is
+to rerun the indirect-call gate after the boot project has loaded (60 s
+onwards) and confirm `target=0x007FA330 ret0=0`, then follow the owner branch
+into `[vt+0x10]()` (the display service call).
