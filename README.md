@@ -1,4 +1,6 @@
-# GT6PP - This is a failed project, i don't have the funds, support and knowledge to do this kind of thing. I might come back to this project later.
+# GT6PP 
+
+## This is a failed project, i don't have the funds, support and knowledge to do this kind of thing. I might come back to this project later.
 
 **Gran Turismo 6 — statically recompiled for native Windows.**  
 No emulator. No RPCS3. Just the game as a real x86-64 executable.
