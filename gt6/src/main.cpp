@@ -354,6 +354,94 @@ static DWORD WINAPI main_stack_dump(LPVOID secs)
     fflush(stderr);
   }
 }
+
+/* GT6_THREADSTACK=<seconds>[:tid,tid...]: the GT6_MAINSTACK view (host chain
+ * plus guest return sites) for spawned PPU threads, every running one or only
+ * the listed tids. GT6_THREADS names a blocked thread's last HLE call; this
+ * names the guest functions that led to it.
+ *
+ * While the thread is suspended this only unwinds and reads its guest stack
+ * through vm_base directly (vm_read32 is instrumented), bounded to the
+ * thread's own stack; printing waits until it runs again. */
+static DWORD WINAPI thread_stack_dump(LPVOID spec_arg)
+{
+    const char* spec = (const char*)spec_arg;
+    int secs = atoi(spec);
+    if (secs < 1) secs = 1;
+    bool only[PPU_THREAD_MAX] = {};
+    bool all = true;
+    if (const char* list = strchr(spec, ':')) {
+        all = false;
+        for (const char* p = list + 1; *p;) {
+            char* end;
+            long tid = strtol(p, &end, 0);
+            if (end == p) break;
+            if (tid >= 0 && tid < PPU_THREAD_MAX) only[tid] = true;
+            p = (*end == ',') ? end + 1 : end;
+        }
+    }
+
+    for (;;) {
+        Sleep((DWORD)secs * 1000);
+        for (int i = 0; i < PPU_THREAD_MAX; i++) {
+            ppu_thread_info* t = &g_ppu_threads[i];
+            if ((t->state != PPU_THREAD_STATE_RUNNING &&
+                 t->state != PPU_THREAD_STATE_DETACHED) || !t->host_thread)
+                continue;
+            if (!all && !only[i]) continue;
+
+            DWORD64 rips[32];
+            int nrip = 0;
+            uint32_t sites[12], funcs[12];
+            int nsite = 0;
+
+            if (SuspendThread(t->host_thread) == (DWORD)-1) continue;
+            CONTEXT hc; hc.ContextFlags = CONTEXT_FULL;
+            if (GetThreadContext(t->host_thread, &hc)) {
+                while (nrip < 32 && hc.Rip) {
+                    rips[nrip++] = hc.Rip;
+                    DWORD64 img = 0;
+                    PRUNTIME_FUNCTION rf = RtlLookupFunctionEntry(hc.Rip, &img, nullptr);
+                    if (!rf) break;
+                    PVOID hd = nullptr; DWORD64 est = 0;
+                    RtlVirtualUnwind(UNW_FLAG_NHANDLER, img, hc.Rip, rf, &hc, &hd, &est, nullptr);
+                }
+            }
+            const uint32_t sp = (uint32_t)t->ctx.gpr[1];
+            const uint32_t scan = sp & ~3u;
+            const uint32_t stack_end = t->stack_addr + t->stack_size;
+            uint32_t last = 0;
+            for (uint32_t a = scan; a >= t->stack_addr && a + 4 <= stack_end &&
+                                    a - scan < 0x2000 && nsite < 12; a += 4) {
+                uint32_t w;
+                memcpy(&w, vm_base + a, 4);
+                w = gt6_bswap32(w);
+                if (w < GT6_CODE_LO || w >= GT6_CODE_HI || w == last) continue;
+                uint32_t f = enclosing_func(w);
+                if (!f || w == f || w - f >= 0x4000) continue;   /* not a return site */
+                sites[nsite] = w;
+                funcs[nsite] = f;
+                nsite++;
+                last = w;
+            }
+            ResumeThread(t->host_thread);
+
+            fprintf(stderr, "[tstack] tid=%d name=\"%s\" hle=%s sp=0x%08X lr=0x%08X r3=0x%08X\n",
+                    i, t->name, (i < 64 && g_hle_inflight[i]) ? g_hle_inflight[i] : "-",
+                    sp, (uint32_t)t->ctx.lr, (uint32_t)t->ctx.gpr[3]);
+            fprintf(stderr, "[tstack]   host:");
+            for (int k = 0; k < nrip; k++) {
+                uint32_t g = ppu_prof_resolve_host((void*)rips[k]);
+                if (g) fprintf(stderr, " func_%08X", g);
+            }
+            fprintf(stderr, "\n[tstack]   guest:");
+            for (int k = 0; k < nsite; k++)
+                fprintf(stderr, " func_%08X+0x%X", funcs[k], sites[k] - funcs[k]);
+            fputc('\n', stderr);
+        }
+        fflush(stderr);
+    }
+}
 #endif
 
 #ifdef _WIN32
@@ -754,6 +842,8 @@ int main(int argc, char* argv[])
         CreateThread(nullptr, 0, main_stack_dump,
                      (LPVOID)(intptr_t)atoi(secs), 0, nullptr);
     }
+    if (const char* spec = getenv("GT6_THREADSTACK"))
+        CreateThread(nullptr, 0, thread_stack_dump, (LPVOID)spec, 0, nullptr);
 #endif
 
 #ifdef _WIN32

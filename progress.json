@@ -3,25 +3,28 @@
   "title": "Gran Turismo 6 - statically recompiled for native Windows",
   "version": "0.1.0-early-bringup",
   "status": "early bring-up",
-  "current_gate": "resume the real manager's state-2 boot-project continuation, then observe K/IE / K/WD. The genuine frame is still the black cover.",
-  "next_milestone": "resume state-2 menu project continuation, observe K/IE + K/WD, render first non-black legal frame",
+  "current_gate": "boot project loads and its sequence slots are driven; the display owner check and the guest flip still do not produce a presented frame",
+  "next_milestone": "first guest flip and non-black legal frame",
   "progress": {
-    "system": 70.5,
-    "render": 32.3
+    "system": 71.5,
+    "render": 33.5
   },
   "verified_gates": [
     "Full ADCH boot script read",
     "Font and file-worker gate",
     "UI/menu packages loaded",
     "MGOM.start(\"boot\") request",
-    "D3D12 clears and present path"
+    "D3D12 clears and present path",
+    "boot.mproject loads through the engine path",
+    "BootProject.gpb served from the extracted tree",
+    "PresentsRootSCEA.gpb (1.76 MB) served",
+    "All indirect-call targets resolve"
   ],
   "remaining_gates": [
-    "K/IE BootProject.gpb",
-    "K/WD PresentsRootSCEA.gpb",
+    "Guest flip reaches the backend",
     "Real GPB texture draw",
     "Non-black legal frame"
   ],
-  "updated": "2026-11-01",
+  "updated": "2026-11-29",
   "website": "https://xynnpg.github.io/GT6PP"
 }

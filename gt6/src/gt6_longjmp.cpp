@@ -33,8 +33,33 @@
 #include <setjmp.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #define GT6_JMP_MAX 16
+
+/* GT6_JMP_TRACE=1 logs every longjmp (host thread, guest buffer, stack depth,
+ * chosen entry); =2 also logs every push and unwind. */
+static int gt6_jmp_trace(void)
+{
+    static int level = -1;
+    if (level < 0) {
+        const char* e = getenv("GT6_JMP_TRACE");
+        level = e ? atoi(e) : 0;
+    }
+    return level;
+}
+
+static unsigned long gt6_jmp_host_tid(void)
+{
+#ifdef _WIN32
+    return GetCurrentThreadId();
+#else
+    return 0;
+#endif
+}
 
 struct gt6_jmp {
     jmp_buf  host;
@@ -60,11 +85,22 @@ extern "C" gt6_jmp* gt6_jmp_push(uint32_t buf_ea)
     }
     gt6_jmp* e = &g_jmp[g_depth++];
     e->buf_ea = gt6_jmp_key(buf_ea);
+    if (gt6_jmp_trace() >= 2)
+        fprintf(stderr, "[setjmp] push host=%lu key=0x%08X depth=%d\n",
+                gt6_jmp_host_tid(), e->buf_ea, g_depth);
     return e;
 }
 
 extern "C" int  gt6_jmp_depth(void)       { return g_depth; }
-extern "C" void gt6_jmp_unwind(int depth) { if (depth < g_depth) g_depth = depth; }
+extern "C" void gt6_jmp_unwind(int depth)
+{
+    if (depth < g_depth) {
+        if (gt6_jmp_trace() >= 2)
+            fprintf(stderr, "[setjmp] unwind host=%lu depth %d -> %d\n",
+                    gt6_jmp_host_tid(), g_depth, depth);
+        g_depth = depth;
+    }
+}
 
 /* Returns only if no live buffer matches, in which case the caller falls back
  * to the old behaviour and returns normally. */
@@ -73,6 +109,14 @@ extern "C" void gt6_jmp_fire(uint32_t buf_ea, int value)
     uint32_t key = gt6_jmp_key(buf_ea);
     for (int i = g_depth - 1; i >= 0; i--) {
         if (g_jmp[i].buf_ea != key) continue;
+        if (gt6_jmp_trace() >= 1) {
+            fprintf(stderr, "[setjmp] longjmp host=%lu key=0x%08X value=%d depth=%d -> entry %d;",
+                    gt6_jmp_host_tid(), key, value, g_depth, i);
+            for (int k = g_depth - 1; k >= 0; k--)
+                fprintf(stderr, " [%d]=0x%08X", k, g_jmp[k].buf_ea);
+            fputc('\n', stderr);
+            fflush(stderr);
+        }
         g_depth = i;                       /* the target frame is the new top */
         longjmp(g_jmp[i].host, value ? value : 1);
     }

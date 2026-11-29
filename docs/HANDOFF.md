@@ -18,13 +18,25 @@ and `BOOT.md` has the early diagnostics.
 # - GT5P scripts in third_party/GT5P
 # - decrypted work/bin/EMAIN.elf
 
-powershell -File scripts/relift-gt6.ps1    # PPU lift + HLE NID table
-# After a PPU relift, re-lift SPU images (they live under gt6/generated):
-python third_party/ps3recomp/tools/build_spu_workloads.py `
-  --images work/analysis/spu --lifted gt6/generated/spu_lifted `
-  --out gt6/src/gen/spu_workloads.c --register-fn gt6_spu_register_all --title GT6
+powershell -File scripts/relift-gt6.ps1    # PPU lift, all SPU lifts, HLE NID table
+# relift also extracts and lifts every SPU image (they live under the ignored
+# gt6/generated tree): the 4 embedded ELFs (ids 1..4), the WWS PM (id 5) and
+# the 15 SPURS jobs (ids 6..20, read from EMAIN.elf by
+# tools/gt6_extract_spu_jobs.py, so no SPU_DUMP_MISS capture run is needed).
 
 powershell -File scripts/build-gt6.ps1
+
+# First run on a fresh checkout: the boot/presents overrides read the user's
+# own extracted tree, the PFS key map and the seeded cache slices.
+tools\GTToolsSharp\win-x64\GTToolsSharp.exe unpack `
+  --input "PS3-Version/Gran Turismo 6 (USA) (En,Ja,Fr)/PS3_GAME/USRDIR/GT.VOL" `
+  --output work\gt6_vol
+tools\GTToolsSharp\win-x64\GTToolsSharp.exe listfiles `
+  -i "PS3-Version/Gran Turismo 6 (USA) (En,Ja,Fr)/PS3_GAME/USRDIR/GT.VOL" `
+  -o work\gt6_volume_entries.txt
+python tools\patches\gt6_pfs_make_keymap.py --vol "<disc>/PS3_GAME/USRDIR/GT.VOL" --verify
+python tools\gt6_seed_pfs_cache.py --boot-set --vol "<disc>/PS3_GAME/USRDIR/GT.VOL"
+
 powershell -File scripts/run-gt6.ps1 -Seconds 30
 ```
 

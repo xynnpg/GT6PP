@@ -244,7 +244,9 @@ Useful env: `PPU_STUCKMAX=1000000` (default set by main), `GCM_GUEST_FB`
 (default `0,1280,720,6144`), `SPU_MISS_FAKE_OK=1` (diagnostic only),
 `PS3_HEADLESS=1`, `PS3_CALLTRACE`, `PS3_HLE_TRACE`, `GCM_DRAINDBG`,
 `GT6_SCRIPT_TRACE=1` (log every boot-script read/seek; replaces the old
-32-line `[scriptov]` cap).
+32-line `[scriptov]` cap), `GT6_JMP_TRACE=1|2` (every guest longjmp / every
+setjmp push+unwind), `GT6_THREADSTACK=<sec>[:tid,...]` (host + guest call
+chains of spawned PPU threads, the `GT6_MAINSTACK` view for workers).
 
 ## Patches that must survive a relift
 

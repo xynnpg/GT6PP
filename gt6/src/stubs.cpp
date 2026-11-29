@@ -45,6 +45,7 @@ void     vm_write32(uint64_t addr, uint32_t val);
 void     vm_write64(uint64_t addr, uint64_t val);
 uint8_t  vm_read8(uint64_t addr);
 uint32_t vm_read32(uint64_t addr);
+void     ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
 }
 /* Generated MENU::mMenuGameObjectManager::processEventLoop state machine
  * (guest 0x568658).  It has C++ linkage, like every function in the lifted
@@ -1485,8 +1486,33 @@ extern "C" void gt6_menu_project_tick(ppu_context* ctx, uint32_t worker_arg)
                 (unsigned)vm_read8((uint64_t)mgr + 0x4Du));
 }
 
+/* memset (0xA4FDBC) short tail.  For n < 16 it jumps to 0xA4FE1C - 4*n,
+ * into the run `stb r4, k(r6)` for k = n-1 .. 0 that ends in `blr` at
+ * 0xA4FE1C.  The lift list starts those alternate entries at 0xA4FDEC
+ * (n = 12), so a 13..15-byte memset dispatches to an address with no lifted
+ * function and the runtime skips the call: about 23,600 times per boot,
+ * leaving stale bytes in objects the boot project then parses.  These are
+ * the three missing entries, written from the instructions at
+ * 0xA4FDE0/E4/E8 (stb r4,0xE/0xD/0xC(r6)).  They are registered before the
+ * lifted table, so a lift that includes these starts takes precedence. */
+static void gt6_memset_tail(ppu_context* ctx, uint32_t n)
+{
+    const uint32_t dst = (uint32_t)ctx->gpr[6];
+    const uint8_t  val = (uint8_t)ctx->gpr[4];
+    for (uint32_t k = n; k-- > 0;)
+        vm_write8((uint64_t)dst + k, val);
+}
+
+static void gt6_memset_tail15(ppu_context* ctx) { gt6_memset_tail(ctx, 15); }
+static void gt6_memset_tail14(ppu_context* ctx) { gt6_memset_tail(ctx, 14); }
+static void gt6_memset_tail13(ppu_context* ctx) { gt6_memset_tail(ctx, 13); }
+
 extern "C" void gt6_hle_overrides(void)
 {
+    ppu_register_function(0x00A4FDE0u, gt6_memset_tail15);
+    ppu_register_function(0x00A4FDE4u, gt6_memset_tail14);
+    ppu_register_function(0x00A4FDE8u, gt6_memset_tail13);
+
     ps3_hle_register_ctx(0xC765B995u, "cellSpursGetWorkloadFlag",
                          gt6_cellSpursGetWorkloadFlag);
     ps3_hle_register_ctx(0x2DDBCC0Au, "_cellSpursWorkloadFlagReceiver2",
